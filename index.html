@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人力學院 - 英語課程智能導航系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #fffbfa; overflow-x: hidden; color: #4a3728; }
+        .course-scroll::-webkit-scrollbar { width: 6px; }
+        .course-scroll::-webkit-scrollbar-thumb { background: #ff8c94; border-radius: 10px; }
+        
+        .select-card input:checked + .card-content { 
+            background-color: #ffedd5; border-color: #ea580c; color: #7c2d12; 
+            box-shadow: 0 4px 12px -2px rgba(234, 88, 12, 0.3); font-weight: 700;
+        }
+
+        .top-badge {
+            position: absolute; top: -12px; left: 16px; padding: 4px 14px;
+            border-radius: 99px; font-size: 11px; font-weight: 900; color: white;
+            z-index: 30; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .animate-fade { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.5s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+        /* 課程清單登場與位移動畫 */
+        .list-enter-active, .list-leave-active { transition: all 0.5s cubic-bezier(0.55, 0, 0.1, 1); }
+        .list-enter-from, .list-leave-to { opacity: 0; transform: translateX(30px); }
+        .list-move { transition: transform 0.5s ease; }
+        .list-leave-active { position: absolute; width: 100%; }
+
+        /* 隱藏捲軸但保持功能，讓手機版標籤更美觀 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* 針對行動裝置優化 */
+        @media (max-width: 640px) {
+            .mobile-p-safe { padding: 1.5rem !important; }
+            .mobile-title { font-size: 1.5rem !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen">
+
+    <transition name="fade">
+        <div v-if="step === 'welcome'" class="fixed inset-0 z-[60] flex items-center justify-center bg-gradient-to-br from-[#ff8c94] via-[#f39c12] to-[#ffc300] text-white p-6 text-center">
+            <div class="animate-fade">
+                <h1 class="text-3xl md:text-5xl font-bold mb-6 italic tracking-tight drop-shadow-lg leading-tight">
+                    116 年度涉外研習<br><span class="text-white border-b-4 border-white/50">英語課程智能導航</span>
+                </h1>
+                <button @click="step = 'q2'" class="w-full mt-8 md:mt-10 py-4 md:py-5 bg-gradient-to-r from-[#f39c12] to-[#ff8c94] text-white font-bold rounded-2xl text-xl md:text-2xl shadow-xl active:scale-95 transition-transform">
+                    開始適性偵測
+                </button>
+                <button @click="step = 'dashboard'" class="block w-full mt-4 text-white/80 font-bold hover:text-white transition-all text-sm underline">
+                    跳過偵測，直接進入地圖
+                </button>
+            </div>
+        </div>
+    </transition>
+
+    <div v-if="step === 'dashboard'" class="flex flex-col h-screen overflow-hidden animate-fade">
+        <header class="bg-white border-b border-[#fff5f2] px-4 md:px-8 py-3 flex justify-between items-center shadow-sm shrink-0">
+            <div class="flex items-center space-x-2 md:space-x-3">
+                <div class="w-8 h-8 bg-[#f39c12] rounded flex items-center justify-center text-white font-bold text-[10px]">HRD</div>
+                <h1 class="text-sm md:text-lg font-bold text-[#4a3728] truncate max-w-[150px] sm:max-w-none">人力學院英語課程導航</h1>
+            </div>
+
+            <div class="flex items-center space-x-1 sm:space-x-2">
+                <button @click="isImageZoomed = true" 
+                        class="md:hidden flex flex-col items-center justify-center text-[10px] font-bold text-orange-600 px-2 py-1 bg-orange-50 rounded-xl border border-orange-100 transition-all shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L16 4m0 13V4m0 0L9 7" />
+                    </svg>
+                    <span>學習地圖</span>
+                </button>
+
+                <button @click="resetSurvey" 
+                        class="flex items-center text-[11px] sm:text-xs font-bold text-[#f39c12] px-3 py-2 bg-[#fff5f2] rounded-xl border border-orange-200 hover:bg-orange-50 transition-all whitespace-nowrap">
+                    重新偵測
+                </button>
+            </div>
+        </header>
+
+        <main class="flex-grow flex flex-col md:flex-row overflow-hidden bg-white">
+            <div class="hidden md:flex md:w-3/5 p-4 items-center justify-center bg-gray-50 overflow-hidden">
+                <img @click="isImageZoomed = true" 
+                     src="https://drive.google.com/thumbnail?authuser=0&sz=w1600&id=15xVDLO8lDibPHnMzZCDFNtcSbEtCAMHo" 
+                     alt="課程架構圖" 
+                     class="max-w-full max-h-full object-contain shadow-2xl rounded-xl border-4 border-white cursor-zoom-in">
+            </div>
+
+            <div class="w-full md:w-2/5 bg-[#fdfcfb] border-l border-orange-50 flex flex-col shadow-xl z-10 flex-grow md:h-auto overflow-hidden">
+                <div class="p-4 md:p-6 pb-2 shrink-0">
+                    <h3 class="text-xl md:text-3xl font-bold text-gray-800 italic tracking-tight">我的推薦路徑</h3>
+                    <div class="mt-3 relative group">
+                        <input v-model="searchText" type="text" placeholder="搜尋課程或關鍵字..." class="w-full pl-9 pr-4 py-2 bg-white border border-orange-100 rounded-xl text-sm focus:ring-2 focus:ring-orange-500 outline-none shadow-sm">
+                        <svg class="h-4 w-4 absolute left-3 top-2.5 text-orange-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                </div>
+
+                <div class="px-4 md:px-6 py-2 border-b border-orange-100 bg-[#fffcf9]/80 space-y-2 shrink-0">
+                    <div class="flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <button v-for="lvl in ['初級', '中級', '中高級', '高級']" :key="lvl" @click="toggleFilter('level', lvl)" :class="userProfile.level.includes(lvl) ? 'bg-orange-500 text-white' : 'bg-white text-gray-600 border-gray-200'" class="text-[11px] md:text-sm px-3 py-1 rounded-full border whitespace-nowrap font-bold shadow-sm">{{lvl}}</button>
+                    </div>
+                    <div class="flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <button v-for="sk in ['聽', '說', '讀', '寫']" :key="sk" @click="toggleFilter('skill', sk)" :class="userProfile.skill.includes(sk) ? 'bg-emerald-500 text-white' : 'bg-white text-gray-600 border-gray-200'" class="text-[11px] md:text-sm px-3 py-1 rounded-full border whitespace-nowrap font-bold shadow-sm">{{sk}}</button>
+                        <button v-for="nat in ['實體', '遠距']" :key="nat" @click="toggleFilter('nature', nat)" :class="userProfile.nature.includes(nat) ? 'bg-purple-500 text-white' : 'bg-white text-gray-600 border-gray-200'" class="text-[11px] md:text-sm px-3 py-1 rounded-full border whitespace-nowrap font-bold shadow-sm">{{nat}}</button>
+                    </div>
+                    <div class="flex flex-nowrap md:flex-wrap gap-2 overflow-x-auto no-scrollbar pb-1">
+                        <button v-for="loc in ['台北院區', '南投院區']" :key="loc" @click="toggleFilter('location', loc)" :class="userProfile.location.includes(loc) ? 'bg-blue-500 text-white' : 'bg-white text-gray-600 border-gray-200'" class="text-[11px] md:text-sm px-3 py-1 rounded-full border whitespace-nowrap font-bold shadow-sm">
+                            📍 {{loc}}
+                        </button>
+                    </div>
+                </div>
+                <div class="px-4 md:px-6 py-3 bg-blue-50/50 border-b border-blue-100 shrink-0">
+                    <div class="flex items-center justify-between mb-2">
+                        <p class="text-xs md:text-sm font-black text-blue-500/80 uppercase tracking-[0.2em] mb-1">
+    Extended Learning
+</p>
+                        <span class="flex h-2 w-2">
+                            <span class="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-blue-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
+                        </span>
+                    </div>
+                    
+                    <a href="https://elearn.hrd.gov.tw/mooc/en_index.php" target="_blank"
+                       class="flex items-center p-3 bg-white rounded-2xl border-2 border-blue-200 shadow-sm hover:shadow-md hover:border-blue-400 transition-all group">
+                        <div class="w-12 h-12 bg-gradient-to-br from-blue-400 to-blue-600 rounded-xl flex items-center justify-center text-white mr-3 group-hover:rotate-6 transition-transform shadow-lg shadow-blue-200">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                            </svg>
+                        </div>
+                        
+                        <div class="flex-grow">
+                            <h4 class="font-black text-blue-900 text-sm md:text-base tracking-tight">英語力UP學習專區</h4>
+                            <p class="text-[20px] text-blue-500 font-bold opacity-80">e等公務園+學習平台 ➔</p>
+                        </div>
+
+                        <div class="text-blue-200 group-hover:text-blue-500 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </div>
+                    </a>
+                </div>
+                <div class="course-scroll flex-grow overflow-y-auto px-4 md:px-6 pt-4 pb-10 relative bg-white/50">
+                    <transition-group name="list" tag="div" class="space-y-4">
+                        <div v-for="(course, index) in filteredCourses" :key="course.ID || index" @click="selectedCourse = course"
+    class="p-5 pt-7 bg-white border-2 border-orange-50 rounded-2xl cursor-pointer transition-all duration-300 border-l-8 border-l-[#f39c12] shadow-sm hover:shadow-xl hover:-translate-y-1 hover:scale-[1.02] hover:border-orange-300 relative group">
+    
+    <div v-if="index < 3" class="top-badge" 
+         :class="index === 0 ? 'bg-[#ea580c]' : index === 1 ? 'bg-[#ff8c94]' : 'bg-[#ffc300]'">
+        TOP {{index + 1}}
+    </div>
+
+    <div class="absolute right-3 top-3 opacity-0 group-hover:opacity-100 transition-opacity">
+        <span class="text-[10px] font-black text-orange-400 bg-orange-50 px-2 py-1 rounded-lg shadow-inner">詳情 ➔</span>
+    </div>
+
+    <h4 class="font-bold text-gray-800 text-sm md:text-lg leading-snug mb-3 pr-10">{{ course.課程名稱 }}</h4>
+    
+   <div class="flex flex-wrap gap-2 items-center">
+        <span :class="course.isLevelMatch ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-400'"
+              class="inline-flex items-center text-[10px] md:text-xs px-2.5 py-1.5 rounded-md font-bold transition-colors leading-none">
+            {{ course.英檢程度標籤 }}
+        </span>
+
+        <template v-for="sk in ['聽', '說', '讀', '寫']">
+            <span v-if="JSON.stringify(course).includes(sk)"
+                  :class="userProfile.skill.includes(sk) ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400'"
+                  class="inline-flex items-center text-[10px] md:text-xs px-2.5 py-1.5 rounded-md font-bold transition-colors leading-none">
+                {{ sk }}
+            </span>
+        </template>
+        
+        <span v-if="course.學習性質" 
+              :class="course.isNatureMatch ? 'bg-purple-100 text-purple-600' : 'bg-gray-100 text-gray-400'"
+              class="inline-flex items-center text-[10px] md:text-xs px-2.5 py-1.5 rounded-md font-bold transition-colors leading-none">
+            {{ course.學習性質 }}
+        </span>
+
+        <span v-if="course.上課地點" 
+              :class="course.isLocationMatch ? 'bg-blue-100 text-blue-600' : 'bg-gray-100 text-gray-400'"
+              class="inline-flex items-start text-[10px] md:text-xs px-2.5 py-1.5 rounded-md font-bold transition-colors leading-normal max-w-full">
+            <span class="mr-1 shrink-0">📍</span>
+            <span class="break-all">{{ course.上課地點 }}</span>
+        </span>
+    </div>
+</div>
+                    </transition-group>
+                    <div v-if="filteredCourses.length === 0" class="text-center py-20 text-orange-200 italic">查無匹配課程</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div v-if="['q2', 'self_assess', 'final_form'].includes(step)" class="fixed inset-0 z-50 flex items-center justify-center bg-[#4a3728]/60 backdrop-blur-md p-4">
+        <div v-if="step === 'q2'" class="bg-white rounded-[2rem] shadow-2xl max-w-lg w-full p-6 md:p-10 text-center border-4 border-[#ffedd5]">
+            <h2 class="text-xl md:text-2xl font-bold mb-4">是否願意進行簡單的<br>自我程度評分？</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button @click="step = 'self_assess'" class="py-5 bg-[#f39c12] text-white rounded-3xl font-bold shadow-lg">願意進行</button>
+                <button @click="step = 'final_form'" class="py-5 bg-[#fff5f2] text-[#f39c12] rounded-3xl font-bold">直接勾選</button>
+            </div>
+        </div>
+
+        <div v-if="step === 'self_assess'" class="bg-white rounded-[2rem] shadow-2xl max-w-lg w-full overflow-hidden border-4 border-[#ffedd5] flex flex-col animate-fade">
+            <div class="w-full h-2 bg-gray-100">
+                <div class="h-full bg-orange-500 transition-all duration-500" :style="{ width: (currentQ / 4) * 100 + '%' }"></div>
+            </div>
+
+            <div class="p-8 md:p-10 text-center">
+                <span class="inline-block px-4 py-1 bg-orange-100 text-orange-600 rounded-full text-xs font-black mb-4 uppercase tracking-widest">
+                    Question {{ currentQ }} / 4
+                </span>
+                
+                <div v-for="q in yesNoQuestions" :key="q.id">
+                    <div v-if="currentQ === q.id" class="animate-fade">
+                        <h2 class="text-xl md:text-2xl font-bold text-gray-800 mb-2 leading-tight">
+                            {{ q.text }}
+                        </h2>
+                        <p class="text-base md:text-lg text-gray-500 mb-10 leading-relaxed italic font-medium">
+    {{ q.hint }}
+</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button @click="handleYesNo('yes')" 
+                            class="group relative py-6 bg-emerald-500 hover:bg-emerald-600 text-white rounded-3xl font-black text-xl shadow-lg transition-all hover:-translate-y-1 active:scale-95">
+                        <span class="block">是</span>
+                        <span class="text-[10px] opacity-70 font-normal tracking-widest">YES</span>
+                    </button>
+                    <button @click="handleYesNo('no')" 
+                            class="group relative py-6 bg-rose-500 hover:bg-rose-600 text-white rounded-3xl font-black text-xl shadow-lg transition-all hover:-translate-y-1 active:scale-95">
+                        <span class="block">否</span>
+                        <span class="text-[10px] opacity-70 font-normal tracking-widest">NO</span>
+                    </button>
+                </div>
+
+                <button @click="currentQ > 1 ? currentQ-- : step = 'q2'" class="mt-8 text-gray-400 text-xs font-bold hover:text-gray-600 transition-colors">
+                    ← 回到上一題
+                </button>
+            </div>
+        </div>
+
+        <div v-if="step === 'final_form'" class="bg-white rounded-[2rem] shadow-2xl max-w-3xl w-full p-6 md:p-10 overflow-y-auto max-h-[95vh] border-4 border-[#ffedd5]">
+            <h2 class="text-2xl md:text-3xl font-bold text-center mb-8">最後確認選課需求</h2>
+            <div class="space-y-6">
+                <div>
+                    <label class="block font-bold text-[#a04000] mb-3 text-sm border-l-4 border-[#f39c12] pl-3">1. 確認英檢程度 (可多選)</label>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
+                        <label v-for="lvl in ['初級', '中級', '中高級', '高級']" class="select-card cursor-pointer">
+                            <input type="checkbox" :value="lvl" v-model="userProfile.level" class="hidden">
+                            <div class="card-content py-3 border-2 border-orange-200 rounded-xl text-center text-xs md:text-sm font-bold bg-white text-gray-700 transition-all">{{lvl}}</div>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-[#a04000] mb-3 text-sm border-l-4 border-[#f39c12] pl-3">2. 想要強化的核心技能</label>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3">
+                        <label v-for="sk in ['聽', '說', '讀', '寫']" class="select-card cursor-pointer">
+                            <input type="checkbox" :value="sk" v-model="userProfile.skill" class="hidden">
+                            <div class="card-content py-3 border-2 border-orange-200 rounded-xl text-center text-xs md:text-sm font-bold bg-white text-gray-700 transition-all">{{sk}}</div>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-[#a04000] mb-3 text-sm border-l-4 border-[#f39c12] pl-3">3. 偏好的學習性質</label>
+                    <div class="grid grid-cols-3 gap-2 md:gap-3">
+                        <label v-for="nat in ['實體', '遠距']" class="select-card cursor-pointer">
+                            <input type="checkbox" :value="nat" v-model="userProfile.nature" class="hidden">
+                            <div class="card-content py-3 border-2 border-orange-200 rounded-xl text-center text-xs md:text-sm font-bold bg-white text-gray-700 transition-all">{{nat}}</div>
+                        </label>
+                    </div>
+                </div>
+<div class="mt-6">
+                    <label class="block font-bold text-[#a04000] mb-3 text-sm border-l-4 border-[#f39c12] pl-3">4. 偏好的上課地點</label>
+                    <div class="grid grid-cols-2 gap-2 md:gap-3">
+                        <label v-for="loc in ['台北院區', '南投院區']" class="select-card cursor-pointer">
+                            <input type="checkbox" :value="loc" v-model="userProfile.location" class="hidden">
+                            <div class="card-content py-3 border-2 border-orange-200 rounded-xl text-center text-xs md:text-sm font-bold bg-white text-gray-700 transition-all">
+                                📍 {{loc}}
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            <button @click="step = 'dashboard'" class="w-full mt-8 md:mt-10 py-4 md:py-5 bg-gradient-to-r from-[#f39c12] to-[#ff8c94] text-white font-bold rounded-2xl text-xl md:text-2xl shadow-xl active:scale-95 transition-transform">產出推薦清單</button>
+        </div>
+    </div>
+
+    <transition name="fade">
+        <div v-if="isImageZoomed" class="fixed inset-0 z-[80] flex items-center justify-center bg-black/90 backdrop-blur-md p-4 cursor-zoom-out" @click="isImageZoomed = false">
+            <button class="absolute top-6 right-6 text-white text-4xl">✕</button>
+            <img src="https://drive.google.com/thumbnail?authuser=0&sz=w1600&id=15xVDLO8lDibPHnMzZCDFNtcSbEtCAMHo" class="max-w-full max-h-full object-contain shadow-2xl animate-fade" @click.stop>
+        </div>
+    </transition>
+
+    <transition name="fade">
+        <div v-if="selectedCourse" class="fixed inset-0 z-[70] flex items-center justify-center bg-[#4a3728]/60 backdrop-blur-sm p-4" @click.self="selectedCourse = null">
+            <div class="bg-white rounded-[2rem] w-full max-w-2xl overflow-hidden shadow-2xl animate-fade flex flex-col">
+                <div class="bg-gradient-to-r from-[#f39c12] to-[#ff8c94] p-6 md:p-8 text-white relative shrink-0">
+                    <button @click="selectedCourse = null" class="absolute top-4 right-4 text-white/60 hover:text-white transition-all text-2xl">✕</button>
+                    <h2 class="text-2xl md:text-3xl font-bold leading-tight pr-8">{{ selectedCourse.課程名稱 }}</h2>
+                </div>
+                <div class="p-6 md:p-8 space-y-6 overflow-y-auto max-h-[70vh]">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="bg-[#fff5f2] p-4 rounded-xl shadow-sm"><p class="text-xs text-[#ff8c94] mb-1 font-black">適合程度</p><p class="font-bold text-gray-700">{{ selectedCourse.英檢程度標籤 }}</p></div>
+                        <div class="bg-[#fff5f2] p-4 rounded-xl shadow-sm"><p class="text-xs text-[#ff8c94] mb-1 font-black">開班地點</p><p class="font-bold text-gray-700">{{ selectedCourse.上課地點 || '台北院區' }}</p></div>
+                        <div class="bg-[#f0f9ff] p-4 rounded-xl shadow-sm"><p class="text-xs text-blue-500 mb-1 font-black">課程性質</p><p class="font-bold text-gray-700">{{ selectedCourse.學習性質 || '實體' }}</p></div>
+                        <div class="bg-[#f0f9ff] p-4 rounded-xl shadow-sm"><p class="text-xs text-blue-500 mb-1 font-black">上課時數</p><p class="font-bold text-gray-700">{{ selectedCourse.上課時數 || '待定' }}</p></div>
+                    </div>
+                    <div><h4 class="text-lg md:text-xl font-bold text-[#f39c12] mb-3 flex items-center"><span class="w-2 h-5 bg-[#f39c12] mr-3 rounded-full"></span> 參訓對象</h4><p class="text-gray-700 font-medium">{{ selectedCourse.參訓對象 }}</p></div>
+                    <div><h4 class="text-lg md:text-xl font-bold text-[#f39c12] mb-3 flex items-center"><span class="w-2 h-5 bg-[#f39c12] mr-3 rounded-full"></span> 課程目標</h4><p class="text-gray-700 leading-relaxed font-medium">{{ selectedCourse.課程目標 }}</p></div>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+</div>
+
+<script>
+    const { createApp, ref, onMounted, computed } = Vue;
+
+    createApp({
+       setup() {
+            const step = ref('welcome');
+            const courses = ref([]);
+            const selectedCourse = ref(null);
+            const isImageZoomed = ref(false); 
+            const searchText = ref(''); 
+            const userProfile = ref({ level: [], skill: [], nature: [], location: [] });
+            
+            // ✨ 1. 是非題進度追蹤
+            const currentQ = ref(1);
+
+            // ✨ 2. 是非題問卷內容
+            const yesNoQuestions = [
+                { id: 1, text: "我能用簡單英文處理日常需求嗎？", hint: "(例：問路、點餐、做極簡單的自我介紹)" },
+                { id: 2, text: "我能應付職場例行公事與一般社交嗎？", hint: "(例：聽懂基本工作訊息、寫簡單 Email、聊熟悉的話題)" },
+                { id: 3, text: "我能在商務會議中溝通並撰寫正式報告嗎？", hint: "(例：接待外賓、參與專業討論、撰寫完整的工作文件)" },
+                { id: 4, text: "我能在專業或學術領域流暢地進行深度辯論嗎？", hint: "(例：處理法律或合約文件、參與高難度談判、表達抽象見解)" }
+            ];
+
+            // ✨ 3. 是非題決策樹邏輯
+            const handleYesNo = (answer) => {
+                if (answer === 'no') {
+                    // 只要有一題說「否」，就根據該題判定程度
+                    if (currentQ.value === 1 || currentQ.value === 2) userProfile.value.level = ['初級'];
+                    else if (currentQ.value === 3) userProfile.value.level = ['中級'];
+                    else if (currentQ.value === 4) userProfile.value.level = ['中高級'];
+                    step.value = 'final_form';
+                } else {
+                    // 答「是」則進入下一題
+                    if (currentQ.value < 4) {
+                        currentQ.value++;
+                    } else {
+                        // 第四題也答「是」，判定為高級
+                        userProfile.value.level = ['高級'];
+                        step.value = 'final_form';
+                    }
+                }
+            };
+
+            const toggleFilter = (type, value) => {
+                const arr = userProfile.value[type];
+                const index = arr.indexOf(value);
+                if (index > -1) arr.splice(index, 1);
+                else arr.push(value);
+            };
+
+            const resetSurvey = () => {
+                step.value = 'welcome';
+                currentQ.value = 1; // 重置題號
+                userProfile.value = { level: [], skill: [], nature: [], location: [] };
+                searchText.value = '';
+            };
+
+            // ✨ 4. 強化版過濾邏輯：支援變色標籤與權重排序
+            const filteredCourses = computed(() => {
+                if (!courses.value.length) return [];
+                const searchKey = searchText.value.toLowerCase().trim();
+                
+                return courses.value.map(c => {
+                    const jsonStr = JSON.stringify(c).toLowerCase();
+                    
+                    // 判斷匹配狀態
+                    const isLevelMatch = userProfile.value.level.length > 0 && 
+                                       userProfile.value.level.some(lvl => c.英檢程度標籤 && c.英檢程度標籤.includes(lvl));
+                    const isLocationMatch = userProfile.value.location.length > 0 && 
+                                          userProfile.value.location.some(loc => c.上課地點 && c.上課地點.includes(loc));
+                    const isNatureMatch = userProfile.value.nature.length > 0 && 
+                                        userProfile.value.nature.some(nat => c.學習性質 && c.學習性質.includes(nat));
+                    const isSkillMatch = userProfile.value.skill.length > 0 && 
+                                       userProfile.value.skill.some(sk => jsonStr.includes(sk.toLowerCase()));
+
+                    const searchMatch = !searchKey || jsonStr.includes(searchKey);
+                    
+                    // 計算權重
+                    const weight = (isLevelMatch ? 10 : 0) + (isLocationMatch ? 5 : 0) + (isNatureMatch ? 3 : 0) + (isSkillMatch ? 2 : 0);
+
+                    return { ...c, isLevelMatch, isLocationMatch, isNatureMatch, isSkillMatch, searchMatch, weight };
+                })
+                .filter(c => {
+                    const noFilters = userProfile.value.level.length === 0 && 
+                                     userProfile.value.skill.length === 0 && 
+                                     userProfile.value.nature.length === 0 && 
+                                     userProfile.value.location.length === 0;
+                    if (!c.searchMatch) return false;
+                    return noFilters ? true : c.weight > 0;
+                })
+                .sort((a, b) => b.weight - a.weight);
+            });
+
+            const fetchCourses = async () => {
+                const API_URL = 'https://script.google.com/macros/s/AKfycbxqvZTnPapXJm7rs3l3CgPx0ucHNB4T8QjISBKC3oSRDiy8Ovc83HhVCqZo8vJEWlhPWw/exec'; 
+                try {
+                    const response = await fetch(API_URL);
+                    courses.value = await response.json();
+                } catch (e) { console.error("資料獲取失敗", e); }
+            };
+
+            onMounted(fetchCourses);
+
+            // ⚠️ 記得回傳所有新的變數與函式
+            return { 
+                step, currentQ, yesNoQuestions, handleYesNo, 
+                userProfile, filteredCourses, selectedCourse, 
+                isImageZoomed, searchText, resetSurvey, toggleFilter 
+            };
+        }
+    }).mount('#app');
+</script></body>
+</html>
